@@ -117,8 +117,9 @@ const Dashboard = ({ tokenExpiry }: DashboardProps) => {
       });
       
       if (timeLeft <= 0) {
-        alert('El token ha expirado. Puedes cerrar sesión manualmente si lo deseas.');
-        console.log('⏰ Token expirado detectado, pero NO se hará logout automático');
+        alert('El token ha expirado. Serás redirigido a la página de inicio.');
+        console.log('⏰ Token expirado detectado, ejecutando logout automático...');
+        logout({ logoutParams: { returnTo: window.location.origin } });
       } else {
         const minutesLeft = Math.floor(timeLeft / 60000);
         const secondsLeft = Math.floor((timeLeft % 60000) / 1000);
@@ -129,6 +130,11 @@ const Dashboard = ({ tokenExpiry }: DashboardProps) => {
           message += `${hoursLeft} horas, `;
         }
         message += `${minutesLeft} minutos y ${secondsLeft} segundos`;
+        
+        // Mostrar advertencia si quedan menos de 5 minutos
+        if (timeLeft < 300000) { // 5 minutos en milisegundos
+          message += '\n\n⚠️ ADVERTENCIA: El token expirará pronto.';
+        }
         
         alert(message);
         console.log('✅ Token válido:', message);
@@ -157,7 +163,8 @@ const Dashboard = ({ tokenExpiry }: DashboardProps) => {
       }
       
       alert(errorMessage);
-      console.log('⚠️ Error verificando token, pero NO se hará logout automático');
+      console.log('⚠️ Error verificando token, ejecutando logout automático...');
+      logout({ logoutParams: { returnTo: window.location.origin } });
     }
   };
 
@@ -173,6 +180,35 @@ const Dashboard = ({ tokenExpiry }: DashboardProps) => {
     const secondsLeft = Math.floor((timeLeft % 60000) / 1000);
     
     return `${minutesLeft}:${secondsLeft.toString().padStart(2, '0')}`;
+  };
+
+  const getExpiryWarning = () => {
+    if (!tokenExpiry) return null;
+    
+    const currentTime = Date.now();
+    const timeLeft = tokenExpiry - currentTime;
+    
+    if (timeLeft <= 0) {
+      return {
+        type: 'expired',
+        message: 'Token expirado - Serás redirigido automáticamente',
+        color: '#dc3545'
+      };
+    } else if (timeLeft < 300000) { // 5 minutos
+      return {
+        type: 'warning',
+        message: `⚠️ Token expirará en ${Math.floor(timeLeft / 60000)} minutos`,
+        color: '#ffc107'
+      };
+    } else if (timeLeft < 600000) { // 10 minutos
+      return {
+        type: 'info',
+        message: `ℹ️ Token expirará en ${Math.floor(timeLeft / 60000)} minutos`,
+        color: '#17a2b8'
+      };
+    }
+    
+    return null;
   };
 
   return (
@@ -257,6 +293,26 @@ const Dashboard = ({ tokenExpiry }: DashboardProps) => {
             }
           </p>
         </div>
+
+        {getExpiryWarning() && (
+          <div style={{
+            marginBottom: '30px',
+            padding: '15px',
+            backgroundColor: getExpiryWarning()?.color + '20',
+            borderRadius: '8px',
+            border: `2px solid ${getExpiryWarning()?.color}`,
+            textAlign: 'center'
+          }}>
+            <p style={{ 
+              fontSize: '1em', 
+              margin: '0',
+              color: getExpiryWarning()?.color,
+              fontWeight: 'bold'
+            }}>
+              {getExpiryWarning()?.message}
+            </p>
+          </div>
+        )}
         
         <div style={{
           display: 'flex',

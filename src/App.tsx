@@ -8,7 +8,7 @@ import AuthDebugger from './components/AuthDebugger';
 import TokenTester from './components/TokenTester';
 
 function App() {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, getIdTokenClaims, user } = useAuth0();
+  const { isAuthenticated, isLoading, getAccessTokenSilently, getIdTokenClaims, logout, user } = useAuth0();
   const [tokenExpiry, setTokenExpiry] = useState<number | null>(null);
 
   // Logs para debugging
@@ -20,17 +20,17 @@ function App() {
     tokenExpiry
   });
 
-  // SOLO OBTENER INFORMACIÓN DEL TOKEN - SIN LOGOUT AUTOMÁTICO
+    // VERIFICACIÓN AUTOMÁTICA DEL TOKEN CON LOGOUT CUANDO EXPIRE
   useEffect(() => {
-    console.log('🔄 useEffect - Obtención de información del token, isAuthenticated:', isAuthenticated);
+    console.log('🔄 useEffect - Verificación automática del token, isAuthenticated:', isAuthenticated);
     
     if (!isAuthenticated) {
       console.log('❌ useEffect - Usuario no autenticado, saliendo');
       return;
     }
 
-        const getTokenInfo = async () => {
-      console.log('🔍 Obteniendo información del token...');
+    const checkTokenExpiry = async () => {
+      console.log('🔍 Verificando expiración del token...');
       try {
         // Usar ID token por defecto ya que sabemos que funciona
         const idTokenClaims = await getIdTokenClaims();
@@ -39,51 +39,50 @@ function App() {
         }
         
         const token = idTokenClaims.__raw;
-        console.log('✅ Token obtenido exitosamente (ID token)');
-        
         const payload = JSON.parse(atob(token.split('.')[1]));
-        console.log('📋 Payload completo del token:', payload);
         
         const expiryTime = payload.exp * 1000; // Convertir a milisegundos
         const currentTime = Date.now();
         const timeLeft = Math.floor((expiryTime - currentTime) / 1000);
         
-        console.log('📊 Información del token:', {
+        console.log('📊 Verificación del token:', {
           exp: new Date(expiryTime).toLocaleString(),
-          iat: new Date(payload.iat * 1000).toLocaleString(),
           currentTime: new Date(currentTime).toLocaleString(),
           timeLeftSeconds: timeLeft,
           timeLeftMinutes: Math.floor(timeLeft / 60),
-          timeLeftHours: Math.floor(timeLeft / 3600),
-          isExpired: currentTime >= expiryTime,
-          tokenDuration: Math.floor((expiryTime - payload.iat * 1000) / 1000) + ' segundos'
+          isExpired: currentTime >= expiryTime
         });
         
         setTokenExpiry(expiryTime);
-        console.log('✅ Token info guardada - NO HAY LOGOUT AUTOMÁTICO');
+        
+        // Si el token ha expirado, hacer logout automático
+        if (currentTime >= expiryTime) {
+          console.log('⏰ Token expirado, ejecutando logout automático...');
+          logout({ logoutParams: { returnTo: window.location.origin } });
+        } else {
+          console.log('✅ Token válido, tiempo restante:', timeLeft, 'segundos');
+        }
         
       } catch (error) {
-        console.error('❌ Error obteniendo token:', error);
-        
-        const errorObj = error as Error;
-        console.log('🔍 Detalles del error en App:', {
-          name: errorObj.name,
-          message: errorObj.message,
-          stack: errorObj.stack
-        });
-        
-        console.log('⚠️ Error obteniendo token, pero NO se hará logout automático');
+        console.error('❌ Error verificando token:', error);
+        console.log('🚪 Error verificando token, ejecutando logout automático...');
+        logout({ logoutParams: { returnTo: window.location.origin } });
       }
     };
 
-    // Obtener información inmediatamente
-    console.log('🚀 Obtención inmediata de información del token');
-    getTokenInfo();
+    // Verificar inmediatamente
+    console.log('🚀 Verificación inmediata del token');
+    checkTokenExpiry();
+    
+    // Configurar verificación cada 30 segundos
+    const interval = setInterval(checkTokenExpiry, 30000);
+    console.log('⏱️ Verificación automática configurada cada 30 segundos');
 
     return () => {
-      console.log('🧹 Limpiando useEffect');
+      console.log('🧹 Limpiando verificación automática');
+      clearInterval(interval);
     };
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getIdTokenClaims, logout]);
 
   if (isLoading) {
     console.log('⏳ App Component - Estado de carga activo');
